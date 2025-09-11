@@ -5,6 +5,15 @@ import manifest from './src/manifest';
 
 export default defineConfig({
   plugins: [vue(), crx({ manifest })],
-  build: { sourcemap: false }
+  build: { sourcemap: false },
+  server: {
+    port: 5173,
+    strictPort: true,
+    hmr: {
+      port: 5173,
+      clientPort: 5173,
+      overlay: false
+    }
+  },
 });
 

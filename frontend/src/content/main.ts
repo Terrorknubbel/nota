@@ -16,7 +16,7 @@ if (!(window as WindowWithNota).__notaInjected) {
   btn.style.borderRadius = '8px';
 
   btn.addEventListener('click', (): void => {
-    alert('Hello from Nota');
+    chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL' });
   });
 
   document.documentElement.appendChild(btn);

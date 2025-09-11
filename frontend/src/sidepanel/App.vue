@@ -1,0 +1,430 @@
+<template>
+  <div class="nota-sidepanel">
+    <header class="header">
+      <h1>Nota</h1>
+      <div class="tabs">
+        <button 
+          :class="{ active: activeTab === 'current' }"
+          @click="activeTab = 'current'"
+        >
+          Current Page
+        </button>
+        <button 
+          :class="{ active: activeTab === 'all' }"
+          @click="activeTab = 'all'"
+        >
+          All Notes
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div v-if="!isAuthenticated" class="auth-section">
+        <h2>Connect to Google Drive</h2>
+        <p>Authenticate with your Google account to save notes to Google Drive.</p>
+        <button 
+          @click="authenticateWithGoogle" 
+          :disabled="isLoading"
+          class="auth-button"
+        >
+          {{ isLoading ? 'Connecting...' : 'Connect Google Drive' }}
+        </button>
+      </div>
+
+      <div v-else>
+        <div v-if="activeTab === 'current'" class="tab-content">
+          <h2>Notes for: {{ currentUrl }}</h2>
+          <div class="note-editor">
+            <MarkdownEditor 
+              v-model="currentNote"
+              placeholder="Start writing your note..."
+            />
+          </div>
+          <div class="actions">
+            <button @click="saveCurrentNote" :disabled="!currentNote.trim() || isLoading">
+              {{ isLoading ? 'Saving...' : 'Save Note' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="activeTab === 'all'" class="tab-content">
+          <h2>All Notes</h2>
+          <div class="notes-list">
+            <div v-if="allNotes.length === 0" class="empty-state">
+              No notes yet. Create your first note on a page!
+            </div>
+            <div 
+              v-for="note in allNotes" 
+              :key="note.id"
+              class="note-item"
+              @click="selectNote(note)"
+            >
+              <div class="note-url">{{ note.url }}</div>
+              <div class="note-preview">{{ note.content.substring(0, 100) }}...</div>
+              <div class="note-date">{{ formatDate(note.updatedAt) }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, onMounted } from 'vue';
+import MarkdownEditor from './components/MarkdownEditor.vue';
+
+const API_BASE_URL = 'http://localhost:8080';
+
+type Note = {
+  id: string;
+  url: string;
+  content: string;
+  updatedAt?: number;
+};
+
+const activeTab = ref<'current' | 'all'>('current');
+const currentNote = ref<string>('');
+const currentUrl = ref<string>('');
+const allNotes = ref<Note[]>([]);
+const isAuthenticated = ref<boolean>(false);
+const isLoading = ref<boolean>(false);
+
+const authenticateWithGoogle = async (): Promise<void> => {
+  try {
+    isLoading.value = true;
+    const response = await fetch(`${API_BASE_URL}/auth/google`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    
+    chrome.tabs.create({ url: data.auth_url });
+    
+    pollForAuthentication();
+  } catch (error) {
+    console.error('Authentication failed:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    alert(`Authentication failed: ${errorMessage}\n\nMake sure the backend server is running on ${API_BASE_URL}`);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const pollForAuthentication = (): void => {
+  const checkAuth = async (): Promise<void> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/status`);
+      const data = await response.json();
+      
+      if (data.authenticated) {
+        isAuthenticated.value = true;
+        loadAllNotes();
+        return;
+      }
+    } catch (error) {
+      // Still not authenticated, continue polling
+    }
+    
+    // Continue polling every 2 seconds for up to 60 seconds
+    setTimeout(checkAuth, 2000);
+  };
+  
+  checkAuth();
+};
+
+const saveCurrentNote = async (): Promise<void> => {
+  if (!currentNote.value.trim() || !isAuthenticated.value) return;
+  
+  try {
+    isLoading.value = true;
+    const response = await fetch(`${API_BASE_URL}/notes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        url: currentUrl.value,
+        content: currentNote.value
+      })
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    
+    if (data.success) {
+      loadAllNotes();
+    } else {
+      const errorMsg = data.error?.message || data.error?.code || 'Unknown error';
+      alert(`Failed to save note: ${errorMsg}\n\nMake sure you are authenticated with Google Drive.`);
+    }
+  } catch (error) {
+    console.error('Failed to save note:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    alert(`Failed to save note: ${errorMessage}`);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const loadAllNotes = async (): Promise<void> => {
+  if (!isAuthenticated.value) return;
+  
+  try {
+    const response = await fetch(`${API_BASE_URL}/notes`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    
+    if (data.success && data.data && data.data.notes) {
+      allNotes.value = data.data.notes;
+    } else {
+      console.error('Unexpected response format:', data);
+      allNotes.value = [];
+    }
+  } catch (error) {
+    console.error('Failed to load notes:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    alert(`Failed to load notes: ${errorMessage}`);
+  }
+};
+
+const selectNote = (note: Note): void => {
+  currentNote.value = note.content;
+  activeTab.value = 'current';
+};
+
+const formatDate = (timestamp?: number): string => {
+  if (!timestamp) return 'Unknown date';
+  return new Date(timestamp).toLocaleDateString();
+};
+
+const getCurrentUrl = (): void => {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs[0]?.url) {
+      currentUrl.value = tabs[0].url;
+      loadCurrentNote();
+    }
+  });
+};
+
+const loadCurrentNote = (): void => {
+  chrome.storage.local.get(['notes'], (result) => {
+    const notes = result.notes || [];
+    const currentPageNote = notes.find((n: Note) => n.url === currentUrl.value);
+    currentNote.value = currentPageNote?.content || '';
+  });
+};
+
+const checkAuthenticationStatus = async (): Promise<void> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/status`);
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    isAuthenticated.value = data.authenticated;
+    
+    if (data.authenticated) {
+      loadAllNotes();
+    }
+  } catch (error) {
+    console.error('Failed to check authentication status:', error);
+  }
+};
+
+onMounted(() => {
+  getCurrentUrl();
+  checkAuthenticationStatus();
+});
+</script>
+
+<style scoped>
+.nota-sidepanel {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.header {
+  padding: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f9fafb;
+}
+
+.header h1 {
+  margin: 0 0 12px 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.tabs button {
+  padding: 6px 12px;
+  border: 1px solid #d1d5db;
+  background: white;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tabs button:hover {
+  background: #f3f4f6;
+}
+
+.tabs button.active {
+  background: #3b82f6;
+  color: white;
+  border-color: #3b82f6;
+}
+
+.content {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-content {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.tab-content h2 {
+  margin: 0 0 16px 0;
+  font-size: 16px;
+  color: #374151;
+}
+
+.note-editor {
+  flex: 1;
+  margin-bottom: 16px;
+  height: 400px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.actions button {
+  padding: 8px 16px;
+  background: #3b82f6;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.actions button:hover:not(:disabled) {
+  background: #2563eb;
+}
+
+.actions button:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty-state {
+  text-align: center;
+  color: #6b7280;
+  padding: 32px;
+  font-style: italic;
+}
+
+.note-item {
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.note-item:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+}
+
+.note-url {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 4px;
+  word-break: break-all;
+}
+
+.note-preview {
+  font-size: 14px;
+  color: #374151;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.note-date {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.auth-section {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.auth-section h2 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  color: #111827;
+}
+
+.auth-section p {
+  margin: 0 0 24px 0;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.auth-button {
+  padding: 12px 24px;
+  background: #4285f4;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.auth-button:hover:not(:disabled) {
+  background: #3367d6;
+}
+
+.auth-button:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+</style>

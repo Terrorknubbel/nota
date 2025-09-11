@@ -5,6 +5,9 @@ export default defineManifest({
   name: 'Nota',
   version: '0.0.1',
   action: { default_popup: 'src/popup/index.html' },
+  side_panel: {
+    default_path: 'src/sidepanel/index.html'
+  },
   background: { service_worker: 'src/background/main.ts' },
   content_scripts: [
     {
@@ -13,6 +16,6 @@ export default defineManifest({
       run_at: 'document_idle'
     }
   ],
-  permissions: ['storage'],
-  host_permissions: ['<all_urls>']
+  permissions: ['storage', 'sidePanel', 'tabs'],
+  host_permissions: ['<all_urls>', 'http://localhost:8080/*', 'https://localhost:8080/*']
 });
