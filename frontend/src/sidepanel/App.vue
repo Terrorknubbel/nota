@@ -1,7 +1,6 @@
 <template>
   <div class="nota-sidepanel">
     <header class="header">
-      <h1>Nota</h1>
       <div class="tabs">
         <button
           :class="{ active: activeTab === 'current' }"
@@ -119,10 +118,10 @@ const generateDefaultNoteName = (url: string): string => {
     const urlObj = new URL(url);
     urlObj.search = '';
     urlObj.hash = '';
-    
+
     const domain = urlObj.hostname.replace('www.', '');
     const path = urlObj.pathname;
-    
+
     let name = domain;
     if (path && path !== '/') {
       const cleanPath = path.replace(/^\/+/, '').replace(/\/+$/, '');
@@ -130,7 +129,7 @@ const generateDefaultNoteName = (url: string): string => {
         name += `#${cleanPath}`;
       }
     }
-    
+
     return name;
   } catch {
     return 'unknown';
@@ -276,14 +275,14 @@ const loadCurrentNote = async (): Promise<void> => {
     urlWithoutQuery.search = '';
     urlWithoutQuery.hash = '';
     const cleanUrl = urlWithoutQuery.toString();
-    
+
     const currentPageNote = allNotes.value.find((n: Note) => {
       const noteUrlWithoutQuery = new URL(n.url);
       noteUrlWithoutQuery.search = '';
       noteUrlWithoutQuery.hash = '';
       return noteUrlWithoutQuery.toString() === cleanUrl;
     });
-    
+
     if (currentPageNote) {
       currentNote.value = currentPageNote.content;
       currentNoteName.value = currentPageNote.name;
@@ -324,24 +323,38 @@ onMounted(() => {
 </script>
 
 <style scoped>
+:global(body) {
+  margin: 0;
+  padding: 0;
+  background: #1a1a1a;
+  color: #e5e5e5;
+}
+
+:global(html) {
+  margin: 0;
+  padding: 0;
+  background: #1a1a1a;
+}
+
 .nota-sidepanel {
   height: 100vh;
+  width: 100%;
   display: flex;
   flex-direction: column;
   font-family: system-ui, -apple-system, sans-serif;
+  background: #1a1a1a;
+  color: #e5e5e5;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 .header {
   padding: 16px;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f9fafb;
-}
-
-.header h1 {
-  margin: 0 0 12px 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: #111827;
+  border-bottom: 1px solid #333;
+  background: #2a2a2a;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .tabs {
@@ -350,23 +363,25 @@ onMounted(() => {
 }
 
 .tabs button {
-  padding: 6px 12px;
-  border: 1px solid #d1d5db;
-  background: white;
-  border-radius: 6px;
+  padding: 8px 16px;
+  border: 1px solid #444;
+  background: #333;
+  border-radius: 8px;
   font-size: 14px;
+  color: #e5e5e5;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .tabs button:hover {
-  background: #f3f4f6;
+  background: #404040;
+  border-color: #555;
 }
 
 .tabs button.active {
-  background: #3b82f6;
+  background: #0066cc;
   color: white;
-  border-color: #3b82f6;
+  border-color: #0066cc;
 }
 
 .content {
@@ -380,45 +395,61 @@ onMounted(() => {
   flex: 1;
   padding: 16px;
   overflow-y: auto;
+  overflow-x: hidden;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .tab-content h2 {
   margin: 0 0 16px 0;
   font-size: 16px;
-  color: #374151;
+  color: #e5e5e5;
+  word-break: break-all;
+  line-height: 1.4;
 }
 
 .note-name-section {
   margin-bottom: 16px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .note-name-section label {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   font-size: 14px;
   font-weight: 500;
-  color: #374151;
+  color: #e5e5e5;
 }
 
 .note-name-input {
   width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid #444;
+  border-radius: 8px;
   font-size: 14px;
-  transition: border-color 0.2s;
+  background: #333;
+  color: #e5e5e5;
+  transition: all 0.2s;
+  box-sizing: border-box;
 }
 
 .note-name-input:focus {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #0066cc;
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.2);
+}
+
+.note-name-input::placeholder {
+  color: #888;
 }
 
 .note-editor {
   flex: 1;
   margin-bottom: 16px;
   height: 400px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .actions {
@@ -427,23 +458,26 @@ onMounted(() => {
 }
 
 .actions button {
-  padding: 8px 16px;
-  background: #3b82f6;
+  padding: 10px 20px;
+  background: #0066cc;
   color: white;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: all 0.2s;
 }
 
 .actions button:hover:not(:disabled) {
-  background: #2563eb;
+  background: #0052a3;
+  transform: translateY(-1px);
 }
 
 .actions button:disabled {
-  background: #9ca3af;
+  background: #555;
   cursor: not-allowed;
+  transform: none;
 }
 
 .notes-list {
@@ -454,48 +488,57 @@ onMounted(() => {
 
 .empty-state {
   text-align: center;
-  color: #6b7280;
+  color: #888;
   padding: 32px;
   font-style: italic;
 }
 
 .note-item {
   padding: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  border: 1px solid #444;
+  border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
+  background: #2a2a2a;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .note-item:hover {
-  background: #f9fafb;
-  border-color: #d1d5db;
+  background: #333;
+  border-color: #555;
+  transform: translateY(-1px);
 }
 
 .note-name {
   font-size: 14px;
   font-weight: 600;
-  color: #111827;
+  color: #e5e5e5;
   margin-bottom: 4px;
+  word-break: break-all;
+  line-height: 1.3;
 }
 
 .note-url {
   font-size: 12px;
-  color: #6b7280;
+  color: #888;
   margin-bottom: 4px;
   word-break: break-all;
+  line-height: 1.3;
 }
 
 .note-preview {
   font-size: 14px;
-  color: #374151;
+  color: #ccc;
   margin-bottom: 4px;
   line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .note-date {
   font-size: 12px;
-  color: #9ca3af;
+  color: #666;
 }
 
 .auth-section {
@@ -506,33 +549,35 @@ onMounted(() => {
 .auth-section h2 {
   margin: 0 0 8px 0;
   font-size: 18px;
-  color: #111827;
+  color: #e5e5e5;
 }
 
 .auth-section p {
   margin: 0 0 24px 0;
-  color: #6b7280;
+  color: #888;
   line-height: 1.5;
 }
 
 .auth-button {
   padding: 12px 24px;
-  background: #4285f4;
+  background: #0066cc;
   color: white;
   border: none;
   border-radius: 8px;
   font-size: 16px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: all 0.2s;
 }
 
 .auth-button:hover:not(:disabled) {
-  background: #3367d6;
+  background: #0052a3;
+  transform: translateY(-1px);
 }
 
 .auth-button:disabled {
-  background: #9ca3af;
+  background: #555;
   cursor: not-allowed;
+  transform: none;
 }
 </style>
