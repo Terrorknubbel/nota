@@ -8,6 +8,7 @@ import { EditorView, basicSetup } from 'codemirror';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { vim } from '@replit/codemirror-vim';
 
 interface Props {
   modelValue: string;
@@ -34,6 +35,7 @@ const createEditor = (): void => {
     doc: props.modelValue,
     extensions: [
       basicSetup,
+      vim(),
       markdown(),
       oneDark,
       EditorView.updateListener.of((update: { docChanged: boolean; state: { doc: { toString: () => string } } }) => {
@@ -100,13 +102,14 @@ watch(() => props.modelValue, (newValue) => {
 <style scoped>
 .markdown-editor-container {
   height: 100%;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid #444;
+  border-radius: 8px;
   overflow: hidden;
+  background: #1a1a1a;
 }
 
 .markdown-editor-container:focus-within {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: #0066cc;
+  box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.2);
 }
 </style>
