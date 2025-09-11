@@ -3,13 +3,13 @@
     <header class="header">
       <h1>Nota</h1>
       <div class="tabs">
-        <button 
+        <button
           :class="{ active: activeTab === 'current' }"
           @click="activeTab = 'current'"
         >
           Current Page
         </button>
-        <button 
+        <button
           :class="{ active: activeTab === 'all' }"
           @click="activeTab = 'all'"
         >
@@ -22,8 +22,8 @@
       <div v-if="!isAuthenticated" class="auth-section">
         <h2>Connect to Google Drive</h2>
         <p>Authenticate with your Google account to save notes to Google Drive.</p>
-        <button 
-          @click="authenticateWithGoogle" 
+        <button
+          @click="authenticateWithGoogle"
           :disabled="isLoading"
           class="auth-button"
         >
@@ -33,9 +33,19 @@
 
       <div v-else>
         <div v-if="activeTab === 'current'" class="tab-content">
-          <h2>Notes for: {{ currentUrl }}</h2>
+          <h2>Notes for: {{ getUrlWithoutQuery(currentUrl) }}</h2>
+          <div class="note-name-section">
+            <label for="note-name">Note Name:</label>
+            <input
+              id="note-name"
+              v-model="currentNoteName"
+              type="text"
+              placeholder="Enter note name..."
+              class="note-name-input"
+            />
+          </div>
           <div class="note-editor">
-            <MarkdownEditor 
+            <MarkdownEditor
               v-model="currentNote"
               placeholder="Start writing your note..."
             />
@@ -53,12 +63,13 @@
             <div v-if="allNotes.length === 0" class="empty-state">
               No notes yet. Create your first note on a page!
             </div>
-            <div 
-              v-for="note in allNotes" 
+            <div
+              v-for="note in allNotes"
               :key="note.id"
               class="note-item"
               @click="selectNote(note)"
             >
+              <div class="note-name">{{ note.name }}</div>
               <div class="note-url">{{ note.url }}</div>
               <div class="note-preview">{{ note.content.substring(0, 100) }}...</div>
               <div class="note-date">{{ formatDate(note.updatedAt) }}</div>
@@ -80,29 +91,65 @@ type Note = {
   id: string;
   url: string;
   content: string;
+  name: string;
   updatedAt?: number;
 };
 
 const activeTab = ref<'current' | 'all'>('current');
 const currentNote = ref<string>('');
+const currentNoteName = ref<string>('');
 const currentUrl = ref<string>('');
 const allNotes = ref<Note[]>([]);
 const isAuthenticated = ref<boolean>(false);
 const isLoading = ref<boolean>(false);
 
+const getUrlWithoutQuery = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    urlObj.search = '';
+    urlObj.hash = '';
+    return urlObj.toString();
+  } catch {
+    return url;
+  }
+};
+
+const generateDefaultNoteName = (url: string): string => {
+  try {
+    const urlObj = new URL(url);
+    urlObj.search = '';
+    urlObj.hash = '';
+    
+    const domain = urlObj.hostname.replace('www.', '');
+    const path = urlObj.pathname;
+    
+    let name = domain;
+    if (path && path !== '/') {
+      const cleanPath = path.replace(/^\/+/, '').replace(/\/+$/, '');
+      if (cleanPath) {
+        name += `#${cleanPath}`;
+      }
+    }
+    
+    return name;
+  } catch {
+    return 'unknown';
+  }
+};
+
 const authenticateWithGoogle = async (): Promise<void> => {
   try {
     isLoading.value = true;
     const response = await fetch(`${API_BASE_URL}/auth/google`);
-    
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    
+
     const data = await response.json();
-    
+
     chrome.tabs.create({ url: data.auth_url });
-    
+
     pollForAuthentication();
   } catch (error) {
     console.error('Authentication failed:', error);
@@ -118,7 +165,7 @@ const pollForAuthentication = (): void => {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/status`);
       const data = await response.json();
-      
+
       if (data.authenticated) {
         isAuthenticated.value = true;
         loadAllNotes();
@@ -127,17 +174,17 @@ const pollForAuthentication = (): void => {
     } catch (error) {
       // Still not authenticated, continue polling
     }
-    
+
     // Continue polling every 2 seconds for up to 60 seconds
     setTimeout(checkAuth, 2000);
   };
-  
+
   checkAuth();
 };
 
 const saveCurrentNote = async (): Promise<void> => {
   if (!currentNote.value.trim() || !isAuthenticated.value) return;
-  
+
   try {
     isLoading.value = true;
     const response = await fetch(`${API_BASE_URL}/notes`, {
@@ -147,16 +194,17 @@ const saveCurrentNote = async (): Promise<void> => {
       },
       body: JSON.stringify({
         url: currentUrl.value,
-        content: currentNote.value
+        content: currentNote.value,
+        name: currentNoteName.value || generateDefaultNoteName(currentUrl.value)
       })
     });
-    
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    
+
     const data = await response.json();
-    
+
     if (data.success) {
       loadAllNotes();
     } else {
@@ -174,18 +222,19 @@ const saveCurrentNote = async (): Promise<void> => {
 
 const loadAllNotes = async (): Promise<void> => {
   if (!isAuthenticated.value) return;
-  
+
   try {
     const response = await fetch(`${API_BASE_URL}/notes`);
-    
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    
+
     const data = await response.json();
-    
+
     if (data.success && data.data && data.data.notes) {
       allNotes.value = data.data.notes;
+      await loadCurrentNote();
     } else {
       console.error('Unexpected response format:', data);
       allNotes.value = [];
@@ -199,6 +248,8 @@ const loadAllNotes = async (): Promise<void> => {
 
 const selectNote = (note: Note): void => {
   currentNote.value = note.content;
+  currentNoteName.value = note.name;
+  currentUrl.value = note.url;
   activeTab.value = 'current';
 };
 
@@ -208,33 +259,56 @@ const formatDate = (timestamp?: number): string => {
 };
 
 const getCurrentUrl = (): void => {
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+  chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
     if (tabs[0]?.url) {
       currentUrl.value = tabs[0].url;
-      loadCurrentNote();
+      currentNoteName.value = generateDefaultNoteName(tabs[0].url);
+      await loadCurrentNote();
     }
   });
 };
 
-const loadCurrentNote = (): void => {
-  chrome.storage.local.get(['notes'], (result) => {
-    const notes = result.notes || [];
-    const currentPageNote = notes.find((n: Note) => n.url === currentUrl.value);
-    currentNote.value = currentPageNote?.content || '';
-  });
+const loadCurrentNote = async (): Promise<void> => {
+  if (!isAuthenticated.value || !currentUrl.value) return;
+
+  try {
+    const urlWithoutQuery = new URL(currentUrl.value);
+    urlWithoutQuery.search = '';
+    urlWithoutQuery.hash = '';
+    const cleanUrl = urlWithoutQuery.toString();
+    
+    const currentPageNote = allNotes.value.find((n: Note) => {
+      const noteUrlWithoutQuery = new URL(n.url);
+      noteUrlWithoutQuery.search = '';
+      noteUrlWithoutQuery.hash = '';
+      return noteUrlWithoutQuery.toString() === cleanUrl;
+    });
+    
+    if (currentPageNote) {
+      currentNote.value = currentPageNote.content;
+      currentNoteName.value = currentPageNote.name;
+    } else {
+      currentNote.value = '';
+      currentNoteName.value = generateDefaultNoteName(currentUrl.value);
+    }
+  } catch (error) {
+    console.error('Failed to load current note:', error);
+    currentNote.value = '';
+    currentNoteName.value = generateDefaultNoteName(currentUrl.value);
+  }
 };
 
 const checkAuthenticationStatus = async (): Promise<void> => {
   try {
     const response = await fetch(`${API_BASE_URL}/auth/status`);
-    
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    
+
     const data = await response.json();
     isAuthenticated.value = data.authenticated;
-    
+
     if (data.authenticated) {
       loadAllNotes();
     }
@@ -314,6 +388,33 @@ onMounted(() => {
   color: #374151;
 }
 
+.note-name-section {
+  margin-bottom: 16px;
+}
+
+.note-name-section label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.note-name-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: border-color 0.2s;
+}
+
+.note-name-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
 .note-editor {
   flex: 1;
   margin-bottom: 16px;
@@ -369,6 +470,13 @@ onMounted(() => {
 .note-item:hover {
   background: #f9fafb;
   border-color: #d1d5db;
+}
+
+.note-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 4px;
 }
 
 .note-url {

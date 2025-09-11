@@ -16,6 +16,7 @@ Style & Structure
 - Named exports for functions/composables.
 - Kebab-case directories (e.g., components/note-editor).
 - Public functions/composables must have explicit return types.
+- Never add any sort of code comments unless specifically told to do so!
 
 TypeScript
 - strict true, noImplicitAny true.

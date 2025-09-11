@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -118,14 +119,39 @@ func (s *GoogleDriveService) createNotaFolder() (string, error) {
 	return createdFolder.Id, nil
 }
 
-func generateNoteName(url string) string {
-	parts := strings.Split(url, "/")
-	if len(parts) >= 3 {
-		domain := strings.ReplaceAll(parts[2], "www.", "")
-		domain = strings.ReplaceAll(domain, ".", "_")
-		return fmt.Sprintf("nota_%s.md", domain)
+func generateDefaultNoteName(urlStr string) string {
+	parsedURL, err := url.Parse(urlStr)
+	if err != nil {
+		return "unknown"
 	}
-	return "nota_unknown.md"
+	
+	parsedURL.RawQuery = ""
+	parsedURL.Fragment = ""
+	
+	domain := strings.ReplaceAll(parsedURL.Hostname(), "www.", "")
+	path := parsedURL.Path
+	
+	name := domain
+	if path != "" && path != "/" {
+		cleanPath := strings.Trim(path, "/")
+		if cleanPath != "" {
+			name += "#" + cleanPath
+		}
+	}
+	
+	return name
+}
+
+func getURLWithoutQuery(urlStr string) string {
+	parsedURL, err := url.Parse(urlStr)
+	if err != nil {
+		return urlStr
+	}
+	
+	parsedURL.RawQuery = ""
+	parsedURL.Fragment = ""
+	
+	return parsedURL.String()
 }
 
 func (s *GoogleDriveService) ListNotes() ([]NoteResponse, error) {
@@ -163,14 +189,23 @@ func (s *GoogleDriveService) ListNotes() ([]NoteResponse, error) {
 		contentStr := string(content)
 		lines := strings.Split(contentStr, "\n")
 
-		var url, noteContent string
+		var url, noteContent, noteName string
 		if len(lines) > 0 && strings.HasPrefix(lines[0], "URL: ") {
 			url = strings.TrimPrefix(lines[0], "URL: ")
-			if len(lines) > 2 {
-				noteContent = strings.Join(lines[2:], "\n")
+			if len(lines) > 1 && strings.HasPrefix(lines[1], "NAME: ") {
+				noteName = strings.TrimPrefix(lines[1], "NAME: ")
+				if len(lines) > 3 {
+					noteContent = strings.Join(lines[3:], "\n")
+				}
+			} else {
+				noteName = generateDefaultNoteName(url)
+				if len(lines) > 2 {
+					noteContent = strings.Join(lines[2:], "\n")
+				}
 			}
 		} else {
 			url = "unknown"
+			noteName = generateDefaultNoteName(url)
 			noteContent = contentStr
 		}
 
@@ -189,6 +224,7 @@ func (s *GoogleDriveService) ListNotes() ([]NoteResponse, error) {
 			ID:        file.Id,
 			URL:       url,
 			Content:   noteContent,
+			Name:      noteName,
 			UpdatedAt: updatedAt,
 		})
 	}
@@ -196,7 +232,7 @@ func (s *GoogleDriveService) ListNotes() ([]NoteResponse, error) {
 	return notes, nil
 }
 
-func (s *GoogleDriveService) CreateNote(url, content string) (*NoteResponse, error) {
+func (s *GoogleDriveService) CreateNote(url, content, name string) (*NoteResponse, error) {
 	service, err := s.getService()
 	if err != nil {
 		return nil, err
@@ -207,36 +243,63 @@ func (s *GoogleDriveService) CreateNote(url, content string) (*NoteResponse, err
 		return nil, err
 	}
 
-	fileName := generateNoteName(url)
-	query := fmt.Sprintf("name='%s' and '%s' in parents and trashed=false", fileName, folderID)
+	if name == "" {
+		name = generateDefaultNoteName(url)
+	}
+
+
+	urlWithoutQuery := getURLWithoutQuery(url)
+	query := fmt.Sprintf("'%s' in parents and (mimeType='text/markdown' or mimeType='text/plain') and trashed=false", folderID)
 	existingFiles, err := service.Files.List().Q(query).Do()
 	if err != nil {
 		return nil, fmt.Errorf("failed to check for existing files: %v", err)
 	}
 
-	fileContent := fmt.Sprintf("URL: %s\n\n%s", url, content)
+	var existingFileID string
+	for _, file := range existingFiles.Files {
+		resp, err := service.Files.Get(file.Id).Download()
+		if err != nil {
+			continue
+		}
+		content, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			continue
+		}
+		
+		contentStr := string(content)
+		lines := strings.Split(contentStr, "\n")
+		if len(lines) > 0 && strings.HasPrefix(lines[0], "URL: ") {
+			existingURL := strings.TrimPrefix(lines[0], "URL: ")
+			if getURLWithoutQuery(existingURL) == urlWithoutQuery {
+				existingFileID = file.Id
+				break
+			}
+		}
+	}
 
-	if len(existingFiles.Files) > 0 {
-		fileID := existingFiles.Files[0].Id
+	fileContent := fmt.Sprintf("URL: %s\nNAME: %s\n\n%s", url, name, content)
 
+	if existingFileID != "" {
 		file := &drive.File{
-			Name: fileName,
+			Name: name,
 		}
 
-		_, err = service.Files.Update(fileID, file).Media(strings.NewReader(fileContent)).Do()
+		_, err = service.Files.Update(existingFileID, file).Media(strings.NewReader(fileContent)).Do()
 		if err != nil {
 			return nil, fmt.Errorf("failed to update file: %v", err)
 		}
 
 		return &NoteResponse{
-			ID:        fileID,
+			ID:        existingFileID,
 			URL:       url,
 			Content:   content,
+			Name:      name,
 			UpdatedAt: time.Now().Unix(),
 		}, nil
 	} else {
 		file := &drive.File{
-			Name:     fileName,
+			Name:     name,
 			MimeType: "text/markdown",
 			Parents:  []string{folderID},
 		}
@@ -250,12 +313,13 @@ func (s *GoogleDriveService) CreateNote(url, content string) (*NoteResponse, err
 			ID:        createdFile.Id,
 			URL:       url,
 			Content:   content,
+			Name:      name,
 			UpdatedAt: time.Now().Unix(),
 		}, nil
 	}
 }
 
-func (s *GoogleDriveService) UpdateNote(id, url, content string) (*NoteResponse, error) {
+func (s *GoogleDriveService) UpdateNote(id, url, content, name string) (*NoteResponse, error) {
 	service, err := s.getService()
 	if err != nil {
 		return nil, err
@@ -266,10 +330,14 @@ func (s *GoogleDriveService) UpdateNote(id, url, content string) (*NoteResponse,
 		return nil, fmt.Errorf("note not found: %v", err)
 	}
 
-	fileContent := fmt.Sprintf("URL: %s\n\n%s", url, content)
+	if name == "" {
+		name = file.Name
+	}
+
+	fileContent := fmt.Sprintf("URL: %s\nNAME: %s\n\n%s", url, name, content)
 
 	updatedFile := &drive.File{
-		Name: file.Name,
+		Name: name,
 	}
 
 	_, err = service.Files.Update(id, updatedFile).Media(strings.NewReader(fileContent)).Do()
@@ -281,6 +349,7 @@ func (s *GoogleDriveService) UpdateNote(id, url, content string) (*NoteResponse,
 		ID:        id,
 		URL:       url,
 		Content:   content,
+		Name:      name,
 		UpdatedAt: time.Now().Unix(),
 	}, nil
 }

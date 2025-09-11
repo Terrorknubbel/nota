@@ -10,8 +10,8 @@ type DriveService interface {
 	GetToken() *oauth2.Token
 
 	ListNotes() ([]NoteResponse, error)
-	CreateNote(url, content string) (*NoteResponse, error)
-	UpdateNote(id, url, content string) (*NoteResponse, error)
+	CreateNote(url, content, name string) (*NoteResponse, error)
+	UpdateNote(id, url, content, name string) (*NoteResponse, error)
 	DeleteNote(id string) error
 }
 
@@ -31,12 +31,14 @@ type AuthRequest struct {
 type NoteRequest struct {
 	URL     string `json:"url"`
 	Content string `json:"content"`
+	Name    string `json:"name,omitempty"`
 }
 
 type NoteResponse struct {
 	ID        string `json:"id"`
 	URL       string `json:"url"`
 	Content   string `json:"content"`
+	Name      string `json:"name"`
 	UpdatedAt int64  `json:"updatedAt"`
 }
 

@@ -56,7 +56,7 @@ func (f *FakeDriveService) ListNotes() ([]NoteResponse, error) {
 	return notes, nil
 }
 
-func (f *FakeDriveService) CreateNote(url, content string) (*NoteResponse, error) {
+func (f *FakeDriveService) CreateNote(url, content, name string) (*NoteResponse, error) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 
@@ -64,14 +64,19 @@ func (f *FakeDriveService) CreateNote(url, content string) (*NoteResponse, error
 		return nil, fmt.Errorf("not authenticated")
 	}
 
+	if name == "" {
+		name = fmt.Sprintf("nota_%d", f.nextID)
+	}
+
 	for _, note := range f.notes {
 		if note.URL == url {
-		updatedNote := NoteResponse{
-			ID:        note.ID,
-			URL:       url,
-			Content:   content,
-			UpdatedAt: time.Now().Unix(),
-		}
+			updatedNote := NoteResponse{
+				ID:        note.ID,
+				URL:       url,
+				Content:   content,
+				Name:      name,
+				UpdatedAt: time.Now().Unix(),
+			}
 			f.notes[note.ID] = updatedNote
 			return &updatedNote, nil
 		}
@@ -84,6 +89,7 @@ func (f *FakeDriveService) CreateNote(url, content string) (*NoteResponse, error
 		ID:        id,
 		URL:       url,
 		Content:   content,
+		Name:      name,
 		UpdatedAt: time.Now().Unix(),
 	}
 
@@ -91,7 +97,7 @@ func (f *FakeDriveService) CreateNote(url, content string) (*NoteResponse, error
 	return &note, nil
 }
 
-func (f *FakeDriveService) UpdateNote(id, url, content string) (*NoteResponse, error) {
+func (f *FakeDriveService) UpdateNote(id, url, content, name string) (*NoteResponse, error) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 
@@ -104,10 +110,15 @@ func (f *FakeDriveService) UpdateNote(id, url, content string) (*NoteResponse, e
 		return nil, fmt.Errorf("note not found")
 	}
 
+	if name == "" {
+		name = f.notes[id].Name
+	}
+
 	updatedNote := NoteResponse{
 		ID:        id,
 		URL:       url,
 		Content:   content,
+		Name:      name,
 		UpdatedAt: time.Now().Unix(),
 	}
 

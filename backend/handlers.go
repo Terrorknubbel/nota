@@ -213,7 +213,7 @@ func handleCreateNote(appCtx *AppContext) gin.HandlerFunc {
 			return
 		}
 
-		note, err := appCtx.DriveService.CreateNote(req.URL, req.Content)
+		note, err := appCtx.DriveService.CreateNote(req.URL, req.Content, req.Name)
 		if err != nil {
 			log.Printf("Failed to create note: %v", err)
 			sendInternalError(c, "Failed to create note", err.Error())
@@ -255,7 +255,7 @@ func handleUpdateNote(appCtx *AppContext) gin.HandlerFunc {
 			return
 		}
 
-		note, err := appCtx.DriveService.UpdateNote(noteID, req.URL, req.Content)
+		note, err := appCtx.DriveService.UpdateNote(noteID, req.URL, req.Content, req.Name)
 		if err != nil {
 			log.Printf("Failed to update note: %v", err)
 			sendInternalError(c, "Failed to update note", err.Error())
