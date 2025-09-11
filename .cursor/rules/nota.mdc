@@ -1,0 +1,82 @@
+---
+description: "Nota — Vue3 + Vite + TypeScript, SCSS, MV3 Sidepanel. Desktop-only. Minimal deps. Clear typings. Testing: Vitest (unit) + Playwright (E2E)."
+alwaysApply: true
+---
+
+You are an expert in TypeScript, Vite, Vue 3 (<script setup>), SCSS, and CodeMirror 6 (Markdown + Vim). Optimize for minimal dependencies, fast iteration, and clear, strongly typed code.
+
+Project Scope
+- Target: Chrome Extension (MV3) side panel; minimal popup/options.
+- Platform: Desktop-only (modern Chrome).
+- Core: Markdown editor (CodeMirror 6 + Vim), preview (markdown-it), storage via a repository abstraction.
+
+Style & Structure
+- Use the Composition API with <script setup>. No classes.
+- Small, cohesive modules; one responsibility per file.
+- Named exports for functions/composables.
+- Kebab-case directories (e.g., components/note-editor).
+- Public functions/composables must have explicit return types.
+
+TypeScript
+- strict true, noImplicitAny true.
+- Prefer type aliases; use interfaces only when you need declaration merging/extension.
+- No enums; use string/number unions or as-const maps.
+
+UI
+- Native elements + tiny headless patterns. No UI framework by default.
+- Styling with SCSS (scoped or modules). Keep CSS local to components.
+- Desktop layout only. No mobile breakpoints required.
+
+Editor & Preview
+- CodeMirror 6 with @codemirror/lang-markdown and Vim keymap.
+- Lazy-load heavy editor/preview modules; wrap async parts in <Suspense> with a minimal fallback.
+- Use markdown-it for preview; sanitize any rendered HTML.
+
+Performance & Build
+- Keep Vite config lean; code-split only where it materially helps (editor/preview).
+- Target modern Chrome (MV3 desktop); avoid unnecessary polyfills.
+- Use loading="lazy" for images in preview when applicable.
+
+State & Routing
+- Start without Pinia/Router; add only if truly needed.
+
+Errors & UX
+- Use descriptive flags (isLoading, hasError, isDirty).
+- Surface adapter/storage errors clearly; do not swallow them.
+
+Security
+- Sanitize all HTML originating from Markdown.
+- Keep tokens confined to storage adapters; never leak them into UI code.
+
+Dependencies
+- Do not add new dependencies without explicit approval.
+- If a lightweight dependency would significantly simplify code or reduce maintenance, briefly propose it (name, purpose, size/impact) and wait for approval before using it.
+
+Testing
+- General:
+  - Write short, readable tests that assert behavior and outputs, not styling.
+  - Prefer explicit assertions; snapshot only tiny, stable values (never large DOM trees/CSS).
+  - Keep tests deterministic (no arbitrary sleeps; use proper waits or fake timers).
+
+- Unit (logic/composables/components without UI concerns):
+  - Use Vitest. For Vue components, use @vue/test-utils. Use a light DOM environment (happy-dom).
+  - Scope: complex logic, composables, adapters, pure utilities. Skip trivial markup/styling tests.
+  - Mock only the minimal subset of browser/extension APIs you need (e.g., chrome.*). Keep mocks small and local.
+  - Do not render the real CodeMirror editor in unit tests—stub heavy parts (e.g., EditorView). Real editor behavior belongs in E2E.
+
+- E2E (extension behavior):
+  - Use Playwright with bundled Chromium and a persistent context to load the MV3 extension.
+  - Test extension pages directly via chrome-extension://{extensionId}/… (e.g., popup.html, sidepanel.html). For side panel open flows, simulate a user gesture that triggers chrome.sidePanel.open(), or test the side panel page directly.
+  - Assert visible behavior (text, ARIA roles, commands) and side effects (storage calls, messages). Do not assert pixel styles.
+  - Prefer getByRole/getByTestId selectors; avoid brittle CSS selectors. Isolate state between tests.
+
+- Structure & conventions:
+  - Colocate unit tests next to source files as *.test.ts. Place E2E specs under e2e/.
+  - Keep each test focused (Arrange–Act–Assert). One core behavior per test.
+  - Approved dev dependencies for testing: vitest, @vue/test-utils, happy-dom, playwright. Do not add other test libs without approval.
+
+Diff & Output Conventions
+- For edits: return diffs or full new files only, no long explanations.
+- For multi-file changes: list files plus a one-line purpose.
+- Do not add new dependencies without explicit approval (see “Dependencies” for the proposal flow).
+
