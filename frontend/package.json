@@ -21,12 +21,14 @@
     "@codemirror/view": "^6.38.2",
     "@replit/codemirror-vim": "^6.3.0",
     "codemirror": "^6.0.2",
+    "markdown-it": "^14.1.0",
     "vue": "^3.5.18"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.2.0",
     "@eslint/js": "^9.34.0",
     "@types/chrome": "^0.1.6",
+    "@types/markdown-it": "^14.1.2",
     "@typescript-eslint/parser": "^8.42.0",
     "@vitejs/plugin-vue": "^6.0.1",
     "@vue/tsconfig": "^0.7.0",
